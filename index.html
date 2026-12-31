@@ -665,7 +665,56 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      transition: transform .45s
+      transition: opacity .35s ease, transform .45s
+    }
+
+    .project-visual img.is-fading {
+      opacity: .18
+    }
+
+    .slide-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 2;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(23, 63, 53, .82);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      pointer-events: none
+    }
+
+    .slide-dots {
+      position: absolute;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(23, 63, 53, .52);
+      backdrop-filter: blur(6px);
+      pointer-events: none
+    }
+
+    .slide-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .45);
+      transition: width .25s ease, background .25s ease
+    }
+
+    .slide-dot.active {
+      width: 14px;
+      background: #fff
     }
 
     .project-card:hover .project-visual img {
@@ -675,6 +724,7 @@
     .visual-overlay {
       position: absolute;
       inset: 0;
+      z-index: 3;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1996,16 +2046,79 @@
       document.getElementById('lightboxPrev').hidden = activeImages.length < 2;
       document.getElementById('lightboxNext').hidden = activeImages.length < 2;
     }
-    function openGallery(key) {
+    const cardSlideIndex = {};
+    function openGallery(key, startIndex = 0) {
       const images = portfolioData.projects[key];
       if (!images) return;
       activeImages = images; activeTitle = portfolioData.titles[key] || 'Galeri';
-      showImage(0); lightbox.classList.add('open'); document.body.classList.add('locked');
+      showImage(startIndex); lightbox.classList.add('open'); document.body.classList.add('locked');
       document.getElementById('lightboxClose').focus();
     }
     function openSingleImage(src, caption) { activeImages = [src]; activeTitle = caption || 'Galeri kegiatan'; showImage(0); lightbox.classList.add('open'); document.body.classList.add('locked'); document.getElementById('lightboxClose').focus(); }
     function closeGallery() { lightbox.classList.remove('open'); document.body.classList.remove('locked'); lightboxImage.src = ''; }
-    document.querySelectorAll('[data-open-gallery]').forEach(el => el.addEventListener('click', () => openGallery(el.dataset.openGallery)));
+    document.querySelectorAll('[data-open-gallery]').forEach(el => el.addEventListener('click', () => {
+      const key = el.dataset.openGallery;
+      openGallery(key, cardSlideIndex[key] || 0);
+    }));
+    (function initCardAutoSlide() {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.querySelectorAll('.project-visual[data-open-gallery]').forEach((btn, cardIdx) => {
+        const key = btn.dataset.openGallery;
+        const images = portfolioData.projects[key];
+        const img = btn.querySelector('img');
+        const card = btn.closest('.project-card');
+        if (!images || images.length < 2 || !img) return;
+        cardSlideIndex[key] = 0;
+
+        const badge = document.createElement('span');
+        badge.className = 'slide-badge';
+        badge.setAttribute('aria-hidden', 'true');
+        badge.textContent = '1 / ' + images.length;
+        btn.appendChild(badge);
+
+        const dotCount = Math.min(images.length, 6);
+        const dotsWrap = document.createElement('span');
+        dotsWrap.className = 'slide-dots';
+        dotsWrap.setAttribute('aria-hidden', 'true');
+        const dots = [];
+        for (let d = 0; d < dotCount; d++) {
+          const dot = document.createElement('span');
+          dot.className = 'slide-dot' + (d === 0 ? ' active' : '');
+          dotsWrap.appendChild(dot);
+          dots.push(dot);
+        }
+        btn.appendChild(dotsWrap);
+
+        if (reduceMotion) return;
+
+        let paused = false;
+        if (card) {
+          card.addEventListener('mouseenter', () => { paused = true; });
+          card.addEventListener('mouseleave', () => { paused = false; });
+        }
+
+        const advance = () => {
+          if (paused || document.hidden || lightbox.classList.contains('open') || (card && card.hidden)) return;
+          const nextIdx = (cardSlideIndex[key] + 1) % images.length;
+          const nextSrc = images[nextIdx];
+          const preloader = new Image();
+          preloader.onload = () => {
+            img.classList.add('is-fading');
+            setTimeout(() => {
+              img.src = nextSrc;
+              cardSlideIndex[key] = nextIdx;
+              badge.textContent = (nextIdx + 1) + ' / ' + images.length;
+              const activeDot = images.length <= 6 ? nextIdx : Math.min(dotCount - 1, Math.floor((nextIdx / images.length) * dotCount));
+              dots.forEach((dot, idx) => dot.classList.toggle('active', idx === activeDot));
+              img.classList.remove('is-fading');
+            }, 220);
+          };
+          preloader.src = nextSrc;
+        };
+
+        setTimeout(() => { setInterval(advance, 3200); }, cardIdx * 450);
+      });
+    })();
     document.querySelectorAll('[data-gallery-image]').forEach(el => el.addEventListener('click', () => openSingleImage('assets/' + el.dataset.galleryImage + '.webp', el.dataset.caption)));
     document.getElementById('lightboxClose').addEventListener('click', closeGallery);
     document.getElementById('lightboxPrev').addEventListener('click', () => showImage(activeIndex - 1));
